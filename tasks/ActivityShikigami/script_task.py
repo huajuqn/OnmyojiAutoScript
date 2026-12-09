@@ -309,6 +309,11 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         for _ in range(retries + 1):
             if not self.wait_until_appear(self.I_VA_CLIMB_ENTRY, wait_time=10):
                 continue
+            # 下一层/奖励/宝箱弹窗仍在屏时禁止点击条目: 先等关闭, 超时放弃本轮。
+            if (self.appear(self.I_GO_TO_NEXT_LAYER) or self.appear(self.I_NEXT_LAYER_GET_REWARD)
+                    or self.appear(self.I_BAOXIANG_REWARD)) and not self.wait_popup_closed():
+                logger.warning('Next layer popup still visible, abort climb entry retry')
+                return False
             x, y, w, h = self.I_VA_CLIMB_ENTRY.roi_front
             points = [(x + w - 12, y + h // 2), (x + w // 2, y + h // 2)]
             for cx, cy in points:
@@ -317,10 +322,11 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 # 二者之一: 等先出现的那个再分支处理。
                 outcome = self.wait_battle_or_next_layer(wait_time=3)
                 if outcome == 'popup':
-                    # 弹窗处理后回外层循环: 等弹窗关闭并重新识别地图条目后再点击,
-                    # 避免弹窗仍在时使用缓存坐标盲点。
-                    if self.handle_next_layer_popup():
-                        self.wait_popup_closed()
+                    # 处理失败或弹窗未关闭则放弃本轮, 不再进行任何地图点击。
+                    if not self.handle_next_layer_popup():
+                        return False
+                    if not self.wait_popup_closed():
+                        return False
                     break
                 if outcome == 'battle':
                     return True
@@ -373,11 +379,13 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         return True
 
     def wait_popup_closed(self, wait_time: float = 5) -> bool:
-        """等待下一层/宝箱弹窗消失, 确认已回到地图。"""
+        """等待下一层弹窗/下一层奖励弹窗/宝箱弹窗消失, 确认已回到地图。"""
         timer = Timer(wait_time).start()
         while not timer.reached():
             self.screenshot()
-            if not self.appear(self.I_GO_TO_NEXT_LAYER) and not self.appear(self.I_BAOXIANG_REWARD):
+            if (not self.appear(self.I_GO_TO_NEXT_LAYER)
+                    and not self.appear(self.I_NEXT_LAYER_GET_REWARD)
+                    and not self.appear(self.I_BAOXIANG_REWARD)):
                 return True
             sleep(0.5)
         logger.warning('Next layer popup still visible after handling')
@@ -562,6 +570,11 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             # 识别战斗结束回到地图, 否则会在地图上死等到卡死 watchdog 报错。
             if (self.climb_type == 'pass' and self.appear(self.I_VA_CLIMB_ENTRY)
                     and not self.appear(self.I_VA_FIRE_BUTTON)):
+                if not real_battle_seen:
+                    # 未真正开战就退回地图: 没有消耗门票, 不能占用挑战次数。
+                    self.current_count = max(0, self.current_count - 1)
+                    self.count_map[self.climb_type] = self.current_count
+                    logger.warning('Activity battle did not start, returned to map, count rolled back')
                 logger.info('Activity area completed, returned to map')
                 self.device.stuck_record_clear()
                 return True
