@@ -1,5 +1,34 @@
 ## 这里是约定哪些是需要更新的     ./script_test.py 是对应的测试
 
+## 版本活动(牌中幻境)体力爬塔适配（本期）
+
+进入路径：庭院右侧栏「版本活动」→ 活动主页「牌中幻境(探索)」→ 爬塔地图 →「探索 牌中幻境」条目 → 精英战斗准备界面(阵容界面)。
+`page.py` 中 `page_va_hub` / `page_va_map` / `page_va_prep` 定义页面图；`run()` 只启用 `pass`，其余模式(ap/ap100/boss)跳过。
+
+流程(`_run_pass`)：庭院进入一直到阵容界面，按配置只切换一次御魂(`switch_soul(I_VA_SHISHENLU, I_VA_FIRE_BUTTON)`) →
+每轮检查门票数量(`O_VA_TICKET`，准备界面右上角)、阵容锁定(`_lock_team_va`，未锁定自动锁定) →
+点击挑战(`I_VA_FIRE_BUTTON`) → 通用战斗循环；直到 `general_climb.ap_limit` 次数达标或门票数为 0 退出。
+本期只做 1 倍挑战，不操作五倍开关。
+
+点击探索条目后只会是准备界面或「是否前往下一层?」弹窗二者之一(`wait_battle_or_next_layer`)；
+弹窗时 `handle_next_layer_popup()` 点击确定(`I_NEXT_LAYER_COMFIRM`)，之后只会是二者之一：
+下一层奖励弹窗(`I_NEXT_LAYER_GET_REWARD`，用 `random_reward_click()` 随机周围区域点击关闭)，
+或「还有未领取宝箱」弹窗(`I_BAOXIANG_REWARD`)：点击取消(`I_BAOXIANG_QUXIAO`)回到地图，
+`collect_map_baoxiang()` 全地图识别宝箱(`I_TATAL_MAP_BAOXIANG`)逐个点击，
+「宝箱弹窗奖励」(`I_GET_BAOXIANG_TANGCHUANG`)同样随机周围点击关闭，
+直到地图上没有宝箱再重新点击探索条目进入下一层。
+每次战斗结束回到地图后也会先执行一次该全地图宝箱检测(`collect_map_baoxiang`)，
+下一层确认后的宝箱弹窗路径只是最终兜底。
+
+### 资源约定
+
+- 新版本资源以 `va_*` 前缀命名(I_VA_* / O_VA_* / C_VA_*)，图片在 `as/`、`fire/` 目录。
+- 只编辑 `as/image.json`、`as/click.json`、`fire/image.json`、`fire/ocr.json`，用
+  `AssetsExtractor('tasks/ActivityShikigami').extract()` 生成 `assets.py`；
+  `description` 字段即资源描述(生成时写入 assets.py 注释)，**不要手改 `assets.py`**。
+- 截图必须为 1280×720 的模拟器实机画面；裁剪后用 `dev_tools/assets_test.py`
+  (detect_image_detail / detect_ocr) 离线验证匹配与识别。
+
 ## 拾此一瞬活动适配
 
 进入路径：庭院 → 拾此一瞬活动主页 → 磐长故地地图 → 已开放区域的挑战页。

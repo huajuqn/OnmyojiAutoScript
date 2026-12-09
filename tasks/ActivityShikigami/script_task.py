@@ -203,18 +203,18 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         for index, climb_type in enumerate(self.conf.general_climb.run_sequence_v):
             self.run_idx = index
             if climb_type != 'pass':
-                logger.warning(f'拾此一瞬仅支持活动门票 PASS，跳过 {climb_type}')
+                logger.warning(f'版本活动(牌中幻境)仅适配活动体力爬塔 pass，跳过 {climb_type}')
                 continue
-            # 进入到活动的主页面，不是具体的战斗页面
+            # 新版本活动的页面导航由 _run_pass 内的 enter_va_prep 完成,
+            # 这里不再跳转旧活动主页面 page_climb_act。
             self.ui_get_current_page()
-            self.ui_goto(game.page_climb_act)
             self._handle_daily_supply(skip_first_screenshot=False)
             try:
                 method_func = getattr(self, f'_run_{climb_type}')
                 method_func()
             except LimitCountOut as e:
                 self.ui_get_current_page(False)
-                self.ui_goto(game.page_climb_act)
+                self.ui_goto(game.page_va_map if climb_type == 'pass' else game.page_climb_act)
             except LimitTimeOut as e:
                 break
             finally:
@@ -232,15 +232,19 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
 
     def _run_pass(self):
         """
-            更新前请先看 ./README.md
+            版本活动(牌中幻境)活动体力爬塔, 更新前请先看 ./README.md
+            庭院进入一直到阵容(准备)界面, 按配置只切换一次御魂;
+            每轮检查门票数量、阵容锁定, 之后点击挑战进入正常循环;
+            点击探索条目后只会是准备界面或"是否前往下一层?"弹窗二者之一:
+            弹窗时确认并领取奖励后重新点击探索条目; 直到挑战次数达到
+            pass_limit 或门票数为 0 结束。
         """
         logger.hr(f'Start run climb type PASS', 1)
-        self.enter_climb_challenge()
-        self.switch_soul(self.I_SHISHENLU, self.I_FIRE_BUTTON)
-        self.switch_climb_mode_in_game('pass')
-
+        self.enter_va_prep()
+        # 切换御魂在本次任务内只完成一次: 进入准备界面后按配置切换并回到准备界面,
+        # 之后每场战斗不再重复切换。
+        self.switch_soul(self.I_VA_SHISHENLU, self.I_VA_FIRE_BUTTON)
         ocr_limit_timer = Timer(1).start()
-        click_limit_timer = Timer(4).start()
         while 1:
             self.screenshot()
             self.put_status()
@@ -250,37 +254,168 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 continue
             if self.ui_reward_appear_click():
                 continue
-            # 区域完成后游戏可能回到地图，全服推进后重新搜索当前开放的入口。
-            if self.appear(self.I_BATTLE_FIRE_MAIN):
-                self.enter_climb_challenge()
+            # 战斗返回后可能停留在准备界面或回到地图; 在地图时点击探索条目重进。
+            # 准备界面识别用挑战按钮: 左上角标题每层会变(如"战斗事件"), 不可靠。
+            if self.appear(self.I_VA_CLIMB_ENTRY) and not self.appear(self.I_VA_FIRE_BUTTON):
+                # 每次战斗结束回到地图后先做一次全地图宝箱检测并领取, 再点击
+                # 探索条目; 下一层确认后的宝箱弹窗只是最终兜底。
+                self.collect_map_baoxiang()
+                if not self.enter_climb_prep_from_map():
+                    logger.warning('地图界面未能重新进入准备界面')
+                continue
+            if not self.appear(self.I_VA_FIRE_BUTTON):
                 continue
             if not ocr_limit_timer.reached():
                 continue
             ocr_limit_timer.reset()
-            if not self.appear(self.I_FIRE_BUTTON):
-                continue
-            self.switch_climb_mode_in_game(self.climb_type)
-            #  --------------------------------------------------------------
-            self.lock_team(self.conf.general_battle)
+            # 1. 检查门票数量, 为 0 等待下次运行
             remain_tickets = self.check_tickets_enough()
             if remain_tickets <= 0:
-                logger.warning(f'No tickets left, wait for next time')
+                logger.warning('No tickets left, wait for next time')
                 break
-            if not self.switch_timesx5(remain_tickets):
-                raise GameStuckError('活动五倍模式未确认，停止点击挑战')
+            # 2. 检查阵容锁定, 未锁定自动锁定
+            self.lock_team(self.conf.general_battle)
+            # 3. 点击挑战, 进入正常战斗循环(御魂已在循环前切换一次)
             if self.conf.general_climb.random_sleep:
                 random_sleep(probability=0.2)
-            if self.start_battle():
-                continue
-            if self.appear(self.I_BATTLE_FIRE_MAIN):
-                logger.info('攻略点刷新，重新搜索当前地图')
-                self.enter_climb_challenge()
-                continue
-            logger.warning('门票模式未能进入战斗，停止当前爬塔模式')
-            break
+            if not self.start_battle():
+                logger.warning('活动体力爬塔未能进入战斗，停止当前爬塔模式')
+                break
 
         self.ui_get_current_page(False)
-        self.ui_goto(game.page_climb_act)
+        self.ui_goto(game.page_va_map)
+
+    def enter_va_prep(self):
+        """庭院 → 版本活动主页 → 牌中幻境地图 → 精英战斗准备界面(阵容界面)。"""
+        self.ui_get_current_page()
+        for dest, name in ((game.page_main, '庭院'),
+                           (game.page_va_hub, '版本活动主页, 请检查庭院右侧活动栏可见版本活动入口'),
+                           (game.page_va_map, '牌中幻境地图')):
+            if not self._goto_with_retry(dest, timeout=60):
+                raise GameStuckError(f'无法进入{name}')
+        if not self.enter_climb_prep_from_map():
+            raise GameStuckError('无法进入精英战斗准备界面')
+        if not self.wait_until_appear(self.I_VA_FIRE_BUTTON, wait_time=8):
+            raise GameStuckError('已进入精英战斗准备界面, 但未识别到挑战按钮')
+
+    def enter_climb_prep_from_map(self, retries=2):
+        """地图界面点击探索条目进入准备界面。
+        条目行位置在不同会话间会上下漂移, 且页面链接的随机点击点可能落在行内
+        无效区域, 因此先整行匹配, 再按匹配框派生固定点击点(行尾箭头→行中心)。"""
+        for _ in range(retries + 1):
+            if not self.wait_until_appear(self.I_VA_CLIMB_ENTRY, wait_time=10):
+                continue
+            x, y, w, h = self.I_VA_CLIMB_ENTRY.roi_front
+            points = [(x + w - 12, y + h // 2), (x + w // 2, y + h // 2)]
+            for cx, cy in points:
+                self.device.click(x=int(cx), y=int(cy), control_name='ACTIVITY_VA_CLIMB_ENTRY')
+                # 点击探索条目后只会是战斗(准备)界面或"是否前往下一层?"弹窗
+                # 二者之一: 等先出现的那个再分支处理。
+                outcome = self.wait_battle_or_next_layer(wait_time=3)
+                if outcome == 'popup':
+                    # 确认并领取奖励后回到循环, 重新点击探索条目进入新一层。
+                    self.handle_next_layer_popup()
+                    continue
+                if outcome == 'battle':
+                    return True
+            logger.warning('点击探索条目未进入准备界面, 重试')
+        return False
+
+    def wait_battle_or_next_layer(self, wait_time: float = 3) -> str:
+        """点击探索条目后只会是战斗(准备)界面或"是否前往下一层?"弹窗二者之一:
+        等待先出现的那个并返回标识; 等待时间内两者都未识别到则返回 None,
+        由上层重试点击。
+
+        :return: 'battle' 准备界面, 'popup' 下一层弹窗, None 未识别到。
+        """
+        timer = Timer(wait_time).start()
+        while not timer.reached():
+            self.screenshot()
+            if self.appear(self.I_VA_FIRE_BUTTON):
+                return 'battle'
+            if self.appear(self.I_GO_TO_NEXT_LAYER):
+                return 'popup'
+            sleep(0.5)
+        return None
+
+    def handle_next_layer_popup(self) -> bool:
+        """处理"是否前往下一层?"弹窗(由 wait_battle_or_next_layer 识别):
+        点击确定后只会是下一层奖励弹窗或"还有未领取宝箱"弹窗二者之一;
+        后者点击取消回到地图领取宝箱。两种情况处理完都回到循环重新
+        点击探索条目进入下一层。
+
+        :return: True 表示已处理下一层流程。
+        """
+        logger.info('Next layer popup detected, click confirm')
+        self.appear_then_click(self.I_NEXT_LAYER_COMFIRM, interval=1)
+        outcome = self.wait_next_layer_result(wait_time=5)
+        if outcome == 'baoxiang':
+            logger.info('Baoxiang popup detected, click cancel and collect chests')
+            self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1)
+            self.collect_map_baoxiang()
+        elif outcome == 'reward':
+            logger.info('Next layer reward popup detected, random click to collect')
+            self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
+        else:
+            logger.warning('Next layer reward popup not detected')
+        self.screenshot()
+        return True
+
+    def wait_next_layer_result(self, wait_time: float = 5) -> str:
+        """确认前往下一层后只会是下一层奖励弹窗或"还有未领取宝箱"弹窗二者之一:
+        等待先出现的那个并返回标识; 等待时间内都未识别到则返回 None。"""
+        timer = Timer(wait_time).start()
+        while not timer.reached():
+            self.screenshot()
+            if self.appear(self.I_BAOXIANG_REWARD):
+                return 'baoxiang'
+            if self.appear(self.I_NEXT_LAYER_GET_REWARD):
+                return 'reward'
+            sleep(0.5)
+        return None
+
+    def find_map_baoxiang(self):
+        """在整块地图区域匹配宝箱图标, 返回点击坐标; 未识别到返回 None。"""
+        bx, by, bw, bh = self.I_TATAL_MAP_BAOXIANG.roi_back
+        source = self.device.image[by:by + bh, bx:bx + bw]
+        mat = self.I_TATAL_MAP_BAOXIANG.image
+        if source.shape[0] < mat.shape[0] or source.shape[1] < mat.shape[1]:
+            return None
+        res = cv2.matchTemplate(source, mat, cv2.TM_CCOEFF_NORMED)
+        _, max_val, _, max_loc = cv2.minMaxLoc(res)
+        if max_val < self.I_TATAL_MAP_BAOXIANG.threshold:
+            return None
+        return bx + max_loc[0] + mat.shape[1] // 2, by + max_loc[1] + mat.shape[0] // 2
+
+    def collect_map_baoxiang(self, max_round: int = 8) -> int:
+        """全地图识别未领取宝箱并逐个点击, 每次点击后等待"宝箱弹窗奖励"并用
+        随机周围区域点击关闭; 直到地图上没有宝箱或奖励弹窗无结果为止。
+        调用点: 每次战斗结束回到地图后(常规领取), 以及取消宝箱弹窗兜底路径。"""
+        collected = 0
+        for _ in range(max_round):
+            self.screenshot()
+            loc = self.find_map_baoxiang()
+            if loc is None:
+                break
+            self.device.click(x=loc[0], y=loc[1], control_name='MAP_BAOXIANG')
+            collected += 1
+            if not self.wait_until_appear(self.I_GET_BAOXIANG_TANGCHUANG, wait_time=3):
+                logger.warning('Baoxiang clicked but no reward popup detected, stop collecting')
+                break
+            self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
+            sleep(0.8)
+        logger.info(f'Map baoxiang collected: {collected}')
+        return collected
+
+    def _goto_with_retry(self, dest, timeout=60, retries=1):
+        """goto 失败时关闭未知弹窗并重试一次, 避免框架未知页盲点造成来回切换。"""
+        for _ in range(retries + 1):
+            if self.ui_goto(dest, timeout=timeout):
+                return True
+            logger.warning(f'goto {dest} failed, close unknown page and retry')
+            self.try_close_unknown_page()
+            self.ui_get_current_page()
+        return False
 
     def _run_ap(self):
         """
@@ -357,6 +492,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
 
         :return: True 表示已进入并处理战斗；False 表示多次点击后仍未进入战斗。
         """
+        fire_button = self.I_VA_FIRE_BUTTON if self.climb_type == 'pass' else self.I_FIRE_BUTTON
         click_times, max_times = 0, random.randint(4, 8)
         timeout = Timer(30).start()
         while 1:
@@ -371,7 +507,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             if (self.appear_then_click(self.I_UI_CONFIRM_SAMLL, interval=1) or
                     self.appear_then_click(self.I_UI_CONFIRM, interval=1) ):
                 continue
-            if self.appear_then_click(self.I_FIRE_BUTTON, interval=2):
+            if self.appear_then_click(fire_button, interval=2):
                 click_times += 1
                 logger.info(f'Try click fire, remain times[{max_times - click_times}]')
                 continue
@@ -389,6 +525,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             btn.name = "BATTLE_RANDOM"
         ok_cnt, max_retry = 0, 8
         real_battle_seen = False
+        idle_cnt = 0
         while 1:
             sleep(random.uniform(0.5, 1.5))
             self.screenshot()
@@ -396,6 +533,13 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 if not real_battle_seen and ok_cnt == 0:
                     self.current_count = max(0, self.current_count - 1)
                     self.count_map[self.climb_type] = self.current_count
+                logger.info('Activity area completed, returned to map')
+                self.device.stuck_record_clear()
+                return True
+            # 新版牌中幻境地图没有旧的战斗火主图标: 用探索条目(且不在准备界面)
+            # 识别战斗结束回到地图, 否则会在地图上死等到卡死 watchdog 报错。
+            if (self.climb_type == 'pass' and self.appear(self.I_VA_CLIMB_ENTRY)
+                    and not self.appear(self.I_VA_FIRE_BUTTON)):
                 logger.info('Activity area completed, returned to map')
                 self.device.stuck_record_clear()
                 return True
@@ -422,7 +566,8 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                     self.device.stuck_record_clear()
                     return True
             # 识别到挑战说明已经退出战斗
-            if ok_cnt > 0 and self.appear(self.I_FIRE_BUTTON):
+            if ok_cnt > 0 and (self.appear(self.I_FIRE_BUTTON) or
+                               (self.climb_type == 'pass' and self.appear(self.I_VA_FIRE_BUTTON))):
                 logger.info('Activity challenge page restored after battle')
                 self.device.stuck_record_clear()
                 return True
@@ -447,21 +592,36 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 ok_cnt = max(ok_cnt, 4)
                 continue
             # 出现奖励标识，或战利品总览提示“点击屏幕继续”
+            # 历史兜底 O_CONTINUE_CLICK 的 OCR 识别暂时屏蔽: 新版奖励弹窗已不再
+            # 出现该提示文字, 每轮跑一次 OCR 纯属浪费(见 15:08 日志)。
             if self.appear(self.I_REWARD) or self.appear(self.I_REWARD_PURPLE_SNAKE_SKIN) or \
-                    self.appear(self.I_REWARD_GOLD) or self.appear(self.I_REWARD_GOLD_SNAKE_SKIN) or \
-                    self.appear(self.O_CONTINUE_CLICK):
+                    self.appear(self.I_REWARD_GOLD) or self.appear(self.I_REWARD_GOLD_SNAKE_SKIN):
+                # or self.appear(self.O_CONTINUE_CLICK)
                 self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
                 ok_cnt += 1
                 continue
             # 已经不在战斗中了, 且奖励也识别过了, 则随机点击
+            # 盲点随机点击暂时屏蔽: 属历史兜底, 并非正常结束战斗的流程; 正常结束
+            # 由 I_WIN / I_GET_AWARD / 奖励标识分支关弹窗后等挑战按钮重现返回。
+            # 保留计数收敛, 保证本循环仍可按 ok_cnt > max_retry 退出。
             if ok_cnt > 3 and not self.is_in_battle(False):
-                self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
+                # self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
                 self.device.stuck_record_clear()
                 ok_cnt += 1
                 continue
             # 战斗中随机滑动
             if ok_cnt == 0 and random_click_swipt_enable:
                 self.random_click_swipt()
+            # 兜底: 离开战斗后在未知界面空转多轮则放弃战斗等待, 交给上层循环
+            # 处理, 避免死等到卡死 watchdog 报错重启。
+            if self.is_in_battle(False):
+                idle_cnt = 0
+            else:
+                idle_cnt += 1
+            if idle_cnt > 25:
+                logger.warning('Idle too long on unknown screen after battle, give up battle wait')
+                self.device.stuck_record_clear()
+                return True
         return True
 
     def switch_soul(self, enter_button: RuleImage, cur_img: RuleImage):
@@ -555,12 +715,17 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             if not self.wait_until_appear(self.I_CLIMB_MODE_PASS, wait_time=5):
                 raise GameStuckError('无法确认磐长故地活动门票图标')
             return
-        raise GameStuckError('拾此一瞬仅支持活动门票 PASS')
+        # 版本活动(牌中幻境)没有模式切换按钮, 仅确认精英战斗准备界面。
+        if not self.wait_until_appear(self.I_VA_PREP_CHECK, wait_time=5):
+            raise GameStuckError('无法确认精英战斗准备界面')
 
     def lock_team(self, battle_conf: GeneralBattleConfig):
         """
         根据配置判断当前爬塔类型是否锁定阵容, 并执行锁定或解锁
         """
+        if self.climb_type == 'pass':
+            self._lock_team_va(battle_conf)
+            return
         enable_preset = getattr(battle_conf, f"enable_{self.climb_type}_preset", False)
         if not enable_preset:
             logger.info(f'Lock {self.climb_type} team')
@@ -571,25 +736,45 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         if not self.ui_click(self.I_LOCK, stop=self.I_UNLOCK, interval=1.5, timeout=5):
             raise GameStuckError('无法确认活动阵容已解锁')
 
+    def _lock_team_va(self, battle_conf: GeneralBattleConfig):
+        """新版 UI 的阵容锁: 准备界面下方菱形图标显示锁定状态;
+        未锁定时点击阵容图标切换, 最多重试 3 次, 仍失败则报错停止。"""
+        enable_preset = getattr(battle_conf, f'enable_{self.climb_type}_preset', False)
+        if enable_preset:
+            logger.info('ap preset enabled, skip team lock check')
+            return
+        if self.appear(self.I_VA_LOCK):
+            logger.info('Lock va team: already locked')
+            return
+        for _ in range(3):
+            self.click(self.C_VA_TEAM_LOCK, interval=1.5)
+            if self.wait_until_appear(self.I_VA_LOCK, wait_time=2):
+                logger.info('Lock va team: locked')
+                return
+            if self.appear(self.I_VA_UNLOCK):
+                logger.warning('va team still shows unlock icon after click')
+        raise GameStuckError('无法确认活动阵容已锁定')
+
     def check_tickets_enough(self) -> int:
         """
         判断当前爬塔门票是否足够
         :return: 当前爬塔类型的剩余门票数量
         """
         logger.hr(f'Check {self.climb_type} tickets')
-        if not self.wait_until_appear(self.I_FIRE_BUTTON, wait_time=3):
+        fire = self.I_VA_FIRE_BUTTON if self.climb_type == 'pass' else self.I_FIRE_BUTTON
+        if not self.wait_until_appear(fire, wait_time=5):
             logger.warning(f'Detect fire fail, try reidentify')
             return 0
         self.screenshot()
         remain_times = 0
         if self.climb_type == 'pass':
-            remain_times = self.O_REMAIN_PASS.ocr_digit(self.device.image)
+            # 版本活动(牌中幻境)直接读准备界面右上角的门票剩余数量。
+            remain_times = self.O_VA_TICKET.ocr_digit(self.device.image) or 0
+            logger.info(f'牌中幻境剩余门票: {remain_times}')
         if self.climb_type == 'ap':
-            remain_times = self.O_REMAIN_AP.ocr_quantity(self.device.image)
-            normal_tickets = self.O_REMAIN_AP_PASS.ocr(self.device.image)
-            logger.info(f'常规挑战资源: 体力={remain_times}, 门票={normal_tickets}')
-            # AP 每次需要 6 体力和 1 张常规门票，返回可执行的单倍次数。
-            remain_times = min(remain_times // 6, normal_tickets)
+            # 版本活动(牌中幻境)直接读准备界面右上角的门票剩余数量。
+            remain_times = self.O_VA_TICKET.ocr_digit(self.device.image) or 0
+            logger.info(f'牌中幻境剩余门票: {remain_times}')
         if self.climb_type == 'boss':
             _, remain_times, _ = self.O_REMAIN_BOSS.ocr_digit_counter(self.device.image)
         if self.climb_type == 'ap100':

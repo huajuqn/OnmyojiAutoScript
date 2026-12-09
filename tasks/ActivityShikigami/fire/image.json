@@ -169,5 +169,77 @@
     "method": "Template matching",
     "threshold": 0.8,
     "description": "困难难度入口（选中状态以门票消耗5张确认）"
+  },
+  {
+    "itemName": "va_fire_button",
+    "imageName": "fire_va_fire.png",
+    "roiFront": "1090,512,150,146",
+    "roiBack": "1065,487,200,196",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "精英战斗「挑战x1」按钮: 点击开始一场普通挑战战斗(1倍)"
+  },
+  {
+    "itemName": "go_to_next_layer",
+    "imageName": "fire_go_to_next_layer.png",
+    "roiFront": "528,303,214,32",
+    "roiBack": "479,242,294,117",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "前往下一层弹窗"
+  },
+  {
+    "itemName": "next_layer_comfirm",
+    "imageName": "fire_next_layer_comfirm.png",
+    "roiFront": "671,413,159,49",
+    "roiBack": "658,391,196,87",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "下一层确认按钮"
+  },
+  {
+    "itemName": "next_layer_get_reward",
+    "imageName": "fire_next_layer_get_reward.png",
+    "roiFront": "522,214,228,57",
+    "roiBack": "508,192,250,91",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "下一层奖励弹窗(获得奖励): 确认前往下一层后弹出, 用随机周围区域点击关闭"
+  },
+  {
+    "itemName": "baoxiang_reward",
+    "imageName": "fire_baoxiang_reward.png",
+    "roiFront": "426,287,433,30",
+    "roiBack": "415,253,455,89",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "还有宝箱奖励弹窗"
+  },
+  {
+    "itemName": "baoxiang_quxiao",
+    "imageName": "fire_baoxiang_quxiao.png",
+    "roiFront": "449,418,155,42",
+    "roiBack": "430,394,208,88",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "宝箱取消进入下层"
+  },
+  {
+    "itemName": "tatal_map_baoxiang",
+    "imageName": "fire_tatal_map_baoxiang.png",
+    "roiFront": "458,495,57,28",
+    "roiBack": "125,186,1106,411",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "地图未领取宝箱图标: 在整块地图区域匹配宝箱位置用于点击"
+  },
+  {
+    "itemName": "get_baoxiang_tangchuang",
+    "imageName": "fire_get_baoxiang_tangchuang.png",
+    "roiFront": "529,237,212,32",
+    "roiBack": "328,195,631,303",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "点击宝箱弹窗奖励"
   }
 ]

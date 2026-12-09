@@ -32,6 +32,21 @@ page_climb_challenge = Page(asa.I_FIRE_BUTTON)
 page_climb_battle_main.link(button=BATTLE_NODE, destination=page_climb_challenge)
 page_climb_challenge.link(button=asa.I_BACK_GREEN, destination=page_climb_battle_main)
 
+# 版本活动(牌中幻境)新活动页面图:
+# 庭院 → 版本活动主页 → 牌中幻境地图 → 精英战斗准备界面(阵容界面)。
+page_va_hub = Page(asa.I_VA_HUB_ENTRY)
+page_va_hub.link(button=asa.I_VA_MAP_BACK, destination=page_main)
+page_main.link(button=asa.I_VA_COURT_ENTRY, destination=page_va_hub)
+
+page_va_map = Page(asa.I_VA_CLIMB_ENTRY)
+page_va_map.link(button=asa.I_VA_MAP_BACK, destination=page_va_hub)
+page_va_hub.link(button=asa.I_VA_HUB_ENTRY, destination=page_va_map)
+
+# 准备界面(战斗界面)识别用开火的挑战按钮: 左上角标题每层会变(如"战斗事件"), 不可靠。
+page_va_prep = Page(asa.I_VA_FIRE_BUTTON)
+page_va_prep.link(button=asa.I_VA_PREP_CLOSE, destination=page_va_map)
+page_va_map.link(button=asa.I_VA_CLIMB_ENTRY, destination=page_va_prep)
+
 # page_act_list_climb_act.link(button=G.I_ACT_LIST_GOTO_ACT, destination=page_climb_act)
 # # 爬塔活动副界面
 # page_climb_act_2 = Page(asa.I_CHECK_BATTLE_2)

@@ -43,5 +43,86 @@
     "method": "Template matching",
     "threshold": 0.8,
     "description": "切换按键"
+  },
+  {
+    "itemName": "va_court_entry",
+    "imageName": "as_va_court_entry.png",
+    "roiFront": "1184,379,43,41",
+    "roiBack": "1150,50,130,620",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "庭院右侧栏「版本活动」入口: 点击进入版本活动页(牌中幻境爬塔活动的主界面)"
+  },
+  {
+    "itemName": "va_hub_entry",
+    "imageName": "as_va_hub_entry.png",
+    "roiFront": "261,204,63,139",
+    "roiBack": "236,179,113,189",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "活动页「牌中幻境(探索)」入口: 点击进入爬塔地图(牌中幻境)"
+  },
+  {
+    "itemName": "va_climb_entry",
+    "imageName": "as_va_climb_entry.png",
+    "roiFront": "36,119,226,23",
+    "roiBack": "11,60,276,130",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "爬塔地图左上「探索 牌中幻境」条目: 点击进入精英战斗准备界面(剩余挑战次数的数字在第二行, 不含入模板)"
+  },
+  {
+    "itemName": "va_map_back",
+    "imageName": "as_va_map_back.png",
+    "roiFront": "15,17,54,43",
+    "roiBack": "0,0,94,85",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "爬塔地图左上角返回按钮: 返回活动主界面"
+  },
+  {
+    "itemName": "va_prep_check",
+    "imageName": "as_va_prep_check.png",
+    "roiFront": "72,57,233,45",
+    "roiBack": "47,32,283,95",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "精英战斗准备界面(阵容界面)识别标志: 左上角「精英战斗」标题"
+  },
+  {
+    "itemName": "va_prep_close",
+    "imageName": "as_va_prep_close.png",
+    "roiFront": "1202,76,40,33",
+    "roiBack": "1177,51,90,83",
+    "method": "Template matching",
+    "threshold": 0.75,
+    "description": "精英战斗准备界面右上角关闭按钮: 点击返回爬塔地图"
+  },
+  {
+    "itemName": "va_shishenlu",
+    "imageName": "as_va_shishenlu.png",
+    "roiFront": "989,519,69,78",
+    "roiBack": "964,494,119,128",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "精英战斗准备界面的式神录入口: 点击进入式神录切换御魂"
+  },
+  {
+    "itemName": "va_lock",
+    "imageName": "as_va_lock.png",
+    "roiFront": "882,608,33,33",
+    "roiBack": "857,583,83,83",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "阵容锁定图标(开锁+紫光高亮): 阵容已锁定状态"
+  },
+  {
+    "itemName": "va_unlock",
+    "imageName": "as_va_unlock.png",
+    "roiFront": "882,608,33,33",
+    "roiBack": "857,583,83,83",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "阵容未锁定图标(闭锁): 阵容未锁定状态, 点击阵容菱形图标切换"
   }
 ]

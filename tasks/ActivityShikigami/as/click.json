@@ -40,5 +40,11 @@
     "roiFront": "1141,390,65,62",
     "roiBack": "1141,390,65,62",
     "description": "困难模式点击区域"
+  },
+  {
+    "itemName": "va_team_lock",
+    "roiFront": "876,600,38,45",
+    "roiBack": "876,600,38,45",
+    "description": "准备界面阵容菱形图标点击区域: 未锁定时点击它切换锁定状态"
   }
 ]

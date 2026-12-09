@@ -25,6 +25,8 @@ class ActivityShikigamiAssets:
 	C_EASY_MODE = RuleClick(roi_front=(1149,279,65,58), roi_back=(1149,279,65,58), name="easy_mode")
 	# 困难模式点击区域
 	C_HARD_MODE = RuleClick(roi_front=(1141,390,65,62), roi_back=(1141,390,65,62), name="hard_mode")
+	# 准备界面阵容菱形图标点击区域: 未锁定时点击它切换锁定状态
+	C_VA_TEAM_LOCK = RuleClick(roi_front=(876,600,38,45), roi_back=(876,600,38,45), name="va_team_lock")
 
 
 	# Image Rule Assets
@@ -38,6 +40,24 @@ class ActivityShikigamiAssets:
 	I_CLIMB_MODE_AP = RuleImage(roi_front=(1090,545,22,25), roi_back=(1055,495,207,100), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_climb_mode_ap.png")
 	# 切换按键
 	I_CLIMB_MODE_SWITCH = RuleImage(roi_front=(1232,544,29,26), roi_back=(1174,511,104,82), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_climb_mode_switch.png")
+	# 庭院右侧栏「版本活动」入口: 点击进入版本活动页(牌中幻境爬塔活动的主界面)
+	I_VA_COURT_ENTRY = RuleImage(roi_front=(1184,379,43,41), roi_back=(1150,50,130,620), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_court_entry.png")
+	# 活动页「牌中幻境(探索)」入口: 点击进入爬塔地图(牌中幻境)
+	I_VA_HUB_ENTRY = RuleImage(roi_front=(261,204,63,139), roi_back=(236,179,113,189), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_hub_entry.png")
+	# 爬塔地图左上「探索 牌中幻境」条目: 点击进入精英战斗准备界面(剩余挑战次数的数字在第二行, 不含入模板)
+	I_VA_CLIMB_ENTRY = RuleImage(roi_front=(36,119,226,23), roi_back=(11,60,276,130), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_climb_entry.png")
+	# 爬塔地图左上角返回按钮: 返回活动主界面
+	I_VA_MAP_BACK = RuleImage(roi_front=(15,17,54,43), roi_back=(0,0,94,85), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_map_back.png")
+	# 精英战斗准备界面(阵容界面)识别标志: 左上角「精英战斗」标题
+	I_VA_PREP_CHECK = RuleImage(roi_front=(72,57,233,45), roi_back=(47,32,283,95), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_prep_check.png")
+	# 精英战斗准备界面右上角关闭按钮: 点击返回爬塔地图
+	I_VA_PREP_CLOSE = RuleImage(roi_front=(1202,76,40,33), roi_back=(1177,51,90,83), threshold=0.75, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_prep_close.png")
+	# 精英战斗准备界面的式神录入口: 点击进入式神录切换御魂
+	I_VA_SHISHENLU = RuleImage(roi_front=(989,519,69,78), roi_back=(964,494,119,128), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_shishenlu.png")
+	# 阵容锁定图标(开锁+紫光高亮): 阵容已锁定状态
+	I_VA_LOCK = RuleImage(roi_front=(882,608,33,33), roi_back=(857,583,83,83), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_lock.png")
+	# 阵容未锁定图标(闭锁): 阵容未锁定状态, 点击阵容菱形图标切换
+	I_VA_UNLOCK = RuleImage(roi_front=(882,608,33,33), roi_back=(857,583,83,83), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/as/as_va_unlock.png")
 
 
 	# Image Rule Assets
@@ -114,15 +134,31 @@ class ActivityShikigamiAssets:
 	I_EASY_MODE = RuleImage(roi_front=(1149,279,65,58), roi_back=(1127,237,113,128), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_easy_mode.png")
 	# 困难难度入口（选中状态以门票消耗5张确认）
 	I_HARD_MODE = RuleImage(roi_front=(1141,390,65,62), roi_back=(1092,347,147,145), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_hard_mode.png")
+	# 精英战斗「挑战x1」按钮: 点击开始一场普通挑战战斗(1倍)
+	I_VA_FIRE_BUTTON = RuleImage(roi_front=(1090,512,150,146), roi_back=(1065,487,200,196), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_va_fire.png")
+	# 前往下一层弹窗
+	I_GO_TO_NEXT_LAYER = RuleImage(roi_front=(528,303,214,32), roi_back=(479,242,294,117), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_go_to_next_layer.png")
+	# 下一层确认按钮
+	I_NEXT_LAYER_COMFIRM = RuleImage(roi_front=(671,413,159,49), roi_back=(658,391,196,87), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_next_layer_comfirm.png")
+	# 下一层奖励弹窗(获得奖励): 确认前往下一层后弹出, 用随机周围区域点击关闭
+	I_NEXT_LAYER_GET_REWARD = RuleImage(roi_front=(522,214,228,57), roi_back=(508,192,250,91), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_next_layer_get_reward.png")
+	# 还有宝箱奖励弹窗
+	I_BAOXIANG_REWARD = RuleImage(roi_front=(426,287,433,30), roi_back=(415,253,455,89), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_baoxiang_reward.png")
+	# 宝箱取消进入下层
+	I_BAOXIANG_QUXIAO = RuleImage(roi_front=(449,418,155,42), roi_back=(430,394,208,88), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_baoxiang_quxiao.png")
+	# 地图未领取宝箱图标: 在整块地图区域匹配宝箱位置用于点击
+	I_TATAL_MAP_BAOXIANG = RuleImage(roi_front=(458,495,57,28), roi_back=(125,186,1106,411), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_tatal_map_baoxiang.png")
+	# 点击宝箱弹窗奖励
+	I_GET_BAOXIANG_TANGCHUANG = RuleImage(roi_front=(529,237,212,32), roi_back=(328,195,631,303), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_get_baoxiang_tangchuang.png")
 
 
 	# Ocr Rule Assets
 	# 挑战
-	O_FIRE = RuleOcr(roi=(1128,589,96,50), area=(1117,570,117,100), mode="Single", method="Default", keyword="挑战", name="fire")
+	O_FIRE = RuleOcr(roi=(1128,589,96,50), area=(1117,570,117,100), mode="Single", method="Default", keyword="", name="fire")
 	# 游戏体力检测体力的数量检测，低于6无法战斗
 	O_REMAIN_AP = RuleOcr(roi=(1122,23,90,33), area=(1106,8,134,57), mode="Quantity", method="Default", keyword="", name="remain_ap")
 	# 磐长故地活动门票剩余数量
-	O_REMAIN_PASS = RuleOcr(roi=(1138,28,77,27), area=(1043,177,92,20), mode="DigitSmall", method="Default", keyword="", name="remain_pass")
+	O_REMAIN_PASS = RuleOcr(roi=(1148,18,77,27), area=(1043,177,92,20), mode="DigitSmall", method="Default", keyword="", name="remain_pass")
 	# 还有多少次购买体力的机会
 	O_REMAIN_BUY = RuleOcr(roi=(808,531,39,42), area=(808,531,39,42), mode="DigitCounter", method="Default", keyword="", name="remain_buy")
 	# 活动票数（没有百分比）
@@ -132,14 +168,16 @@ class ActivityShikigamiAssets:
 	# 100体活动门票检测
 	O_REMAIN_AP100 = RuleOcr(roi=(927,28,100,25), area=(906,22,125,36), mode="Digit", method="Default", keyword="", name="remain_ap100")
 	# 进入100体活动标识
-	O_ENTER_AP100 = RuleOcr(roi=(73,98,95,32), area=(5,79,256,108), mode="Single", method="Default", keyword="将魂试炼", name="enter_ap100")
+	O_ENTER_AP100 = RuleOcr(roi=(73,98,95,32), area=(5,79,256,108), mode="Single", method="Default", keyword="", name="enter_ap100")
 	# 继续点击屏幕
-	O_CONTINUE_CLICK = RuleOcr(roi=(544,672,195,43), area=(0,0,100,100), mode="Single", method="Default", keyword="点击屏幕继续", name="continue_click")
+	O_CONTINUE_CLICK = RuleOcr(roi=(544,672,195,43), area=(0,0,100,100), mode="Single", method="Default", keyword="", name="continue_click")
 	# 剩余5倍次数
 	O_REMAIN_TIMESX5 = RuleOcr(roi=(953,19,83,23), area=(0,0,100,100), mode="DigitSmall", method="Default", keyword="", name="remain_timesx5")
 	# 周年庆常规挑战门票，AP模式每次消耗1张，五倍消耗5张
 	O_REMAIN_AP_PASS = RuleOcr(roi=(554,19,100,28), area=(0,0,100,100), mode="DigitSmall", method="Default", keyword="", name="remain_ap_pass")
 	# PASS模式单次门票消耗：简单1张、困难5张，用于确认难度切换
 	O_CHALLENGE_COST = RuleOcr(roi=(1170,637,45,35), area=(1170,637,45,35), mode="DigitSmall", method="Default", keyword="", name="challenge_cost")
+	# 精英战斗准备界面右上角爬塔门票剩余数量(例如49)，用于判断门票是否为0
+	O_VA_TICKET = RuleOcr(roi=(1178,18,45,30), area=(1150,5,80,55), mode="Digit", method="Default", keyword="", name="va_ticket")
 
 
