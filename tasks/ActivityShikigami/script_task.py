@@ -199,6 +199,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
 
     def run(self) -> None:
         self.limit_time: timedelta = self.conf.general_climb.limit_time_v
+        self.battle_start_failed = False
         #
         for index, climb_type in enumerate(self.conf.general_climb.run_sequence_v):
             self.run_idx = index
@@ -227,7 +228,8 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         self.ui_goto(game.page_main)
         if self.conf.general_climb.active_souls_clean:
             self.set_next_run(task='SoulsTidy', success=False, finish=False, target=datetime.now())
-        self.set_next_run(task="ActivityShikigami", success=True)
+        # 开战失败时向调度器报失败(失败间隔), 与票用完/次数达标的成功收尾区分。
+        self.set_next_run(task="ActivityShikigami", success=not self.battle_start_failed)
         raise TaskEnd
 
     def _run_pass(self):
@@ -280,6 +282,8 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 random_sleep(probability=0.2)
             if not self.start_battle():
                 logger.warning('活动体力爬塔未能进入战斗，停止当前爬塔模式')
+                # 开战失败与票用完/次数达标记为不同结果: 上报调度器为失败。
+                self.battle_start_failed = True
                 break
 
         self.ui_get_current_page(False)
@@ -313,9 +317,11 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 # 二者之一: 等先出现的那个再分支处理。
                 outcome = self.wait_battle_or_next_layer(wait_time=3)
                 if outcome == 'popup':
-                    # 确认并领取奖励后回到循环, 重新点击探索条目进入新一层。
-                    self.handle_next_layer_popup()
-                    continue
+                    # 弹窗处理后回外层循环: 等弹窗关闭并重新识别地图条目后再点击,
+                    # 避免弹窗仍在时使用缓存坐标盲点。
+                    if self.handle_next_layer_popup():
+                        self.wait_popup_closed()
+                    break
                 if outcome == 'battle':
                     return True
             logger.warning('点击探索条目未进入准备界面, 重试')
@@ -341,25 +347,41 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
     def handle_next_layer_popup(self) -> bool:
         """处理"是否前往下一层?"弹窗(由 wait_battle_or_next_layer 识别):
         点击确定后只会是下一层奖励弹窗或"还有未领取宝箱"弹窗二者之一;
-        后者点击取消回到地图领取宝箱。两种情况处理完都回到循环重新
-        点击探索条目进入下一层。
+        后者点击取消回到地图领取宝箱。确定/取消点击失败或等待结果超时
+        时返回 False, 由调用方重新识别地图后重试。
 
-        :return: True 表示已处理下一层流程。
+        :return: True 表示下一层流程已处理成功。
         """
         logger.info('Next layer popup detected, click confirm')
-        self.appear_then_click(self.I_NEXT_LAYER_COMFIRM, interval=1)
+        if not self.appear_then_click(self.I_NEXT_LAYER_COMFIRM, interval=1):
+            logger.warning('Next layer confirm button not detected, click failed')
+            return False
         outcome = self.wait_next_layer_result(wait_time=5)
         if outcome == 'baoxiang':
             logger.info('Baoxiang popup detected, click cancel and collect chests')
-            self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1)
+            if not self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1):
+                logger.warning('Baoxiang cancel button not detected, click failed')
+                return False
             self.collect_map_baoxiang()
         elif outcome == 'reward':
             logger.info('Next layer reward popup detected, random click to collect')
             self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
         else:
-            logger.warning('Next layer reward popup not detected')
+            logger.warning('Next layer result popup not detected, let caller retry')
+            return False
         self.screenshot()
         return True
+
+    def wait_popup_closed(self, wait_time: float = 5) -> bool:
+        """等待下一层/宝箱弹窗消失, 确认已回到地图。"""
+        timer = Timer(wait_time).start()
+        while not timer.reached():
+            self.screenshot()
+            if not self.appear(self.I_GO_TO_NEXT_LAYER) and not self.appear(self.I_BAOXIANG_REWARD):
+                return True
+            sleep(0.5)
+        logger.warning('Next layer popup still visible after handling')
+        return False
 
     def wait_next_layer_result(self, wait_time: float = 5) -> str:
         """确认前往下一层后只会是下一层奖励弹窗或"还有未领取宝箱"弹窗二者之一:
@@ -555,7 +577,8 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                     if self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=0.8):
                         logger.warning('Activity battle is still preparing, retry prepare')
                     continue
-                elif self.appear(self.I_FIRE_BUTTON):
+                elif self.appear(self.I_FIRE_BUTTON) or \
+                        (self.climb_type == 'pass' and self.appear(self.I_VA_FIRE_BUTTON)):
                     if not real_battle_seen:
                         # 本次没有消耗门票，也不能占用用户配置的挑战次数。
                         self.current_count = max(0, self.current_count - 1)
@@ -620,6 +643,10 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 idle_cnt += 1
             if idle_cnt > 25:
                 logger.warning('Idle too long on unknown screen after battle, give up battle wait')
+                if not real_battle_seen:
+                    # 整场没有真正开战: 不能占用用户配置的挑战次数。
+                    self.current_count = max(0, self.current_count - 1)
+                    self.count_map[self.climb_type] = self.current_count
                 self.device.stuck_record_clear()
                 return True
         return True
