@@ -259,9 +259,10 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             # 战斗返回后可能停留在准备界面或回到地图; 在地图时点击探索条目重进。
             # 准备界面识别用挑战按钮: 左上角标题每层会变(如"战斗事件"), 不可靠。
             if self.appear(self.I_VA_CLIMB_ENTRY) and not self.appear(self.I_VA_FIRE_BUTTON):
-                # 每次战斗结束回到地图后先做一次全地图宝箱检测并领取, 再点击
+                # 每次战斗结束回到地图后先做全地图道具检测并领取(宝箱+渡鸦), 再点击
                 # 探索条目; 下一层确认后的宝箱弹窗只是最终兜底。
                 self.collect_map_baoxiang()
+                self.collect_map_niao()
                 if not self.enter_climb_prep_from_map():
                     logger.warning('地图界面未能重新进入准备界面')
                 continue
@@ -332,7 +333,12 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 if outcome == 'battle':
                     return True
             logger.warning('点击探索条目未进入准备界面, 重试')
-        return False
+        # 兜底: 重试都失败时先做一次全地图道具拾取(宝箱+渡鸦), 再重新尝试进准备
+        # 界面(进入下一层/下一局逻辑)。覆盖鸟在屏时点击探索条目只弹宝箱弹窗、
+        # 不进战斗的场景, 避免直接 GameStuckError。
+        self.collect_map_baoxiang()
+        self.collect_map_niao()
+        return self.enter_climb_prep_from_map(retries=0)
 
     def wait_battle_or_next_layer(self, wait_time: float = 3) -> str:
         """点击探索条目后只会是战斗(准备)界面或弹窗(是否前往下一层/还有未领取
@@ -423,16 +429,16 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             sleep(0.5)
         return None
 
-    def find_map_baoxiang(self):
-        """在整块地图区域匹配宝箱图标, 返回点击坐标; 未识别到返回 None。"""
-        bx, by, bw, bh = self.I_TATAL_MAP_BAOXIANG.roi_back
+    def find_map_item(self, rule):
+        """在整块地图区域匹配道具模板(宝箱/渡鸦), 返回点击坐标; 未识别到返回 None。"""
+        bx, by, bw, bh = rule.roi_back
         source = self.device.image[by:by + bh, bx:bx + bw]
-        mat = self.I_TATAL_MAP_BAOXIANG.image
+        mat = rule.image
         if source.shape[0] < mat.shape[0] or source.shape[1] < mat.shape[1]:
             return None
         res = cv2.matchTemplate(source, mat, cv2.TM_CCOEFF_NORMED)
         _, max_val, _, max_loc = cv2.minMaxLoc(res)
-        if max_val < self.I_TATAL_MAP_BAOXIANG.threshold:
+        if max_val < rule.threshold:
             return None
         return bx + max_loc[0] + mat.shape[1] // 2, by + max_loc[1] + mat.shape[0] // 2
 
@@ -443,7 +449,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         collected = 0
         for _ in range(max_round):
             self.screenshot()
-            loc = self.find_map_baoxiang()
+            loc = self.find_map_item(self.I_TATAL_MAP_BAOXIANG)
             if loc is None:
                 break
             self.device.click(x=loc[0], y=loc[1], control_name='MAP_BAOXIANG')
@@ -454,6 +460,30 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
             self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
             sleep(0.8)
         logger.info(f'Map baoxiang collected: {collected}')
+        return collected
+
+    def collect_map_niao(self, max_round: int = 8) -> int:
+        """全地图识别待拾取渡鸦道具并逐个点击。点击后触发领取奖励的随机点击:
+        随机点击后检查是否回到探索(地图)界面, 回到则本次拾取结束; 若仍停留在
+        奖励/弹窗等界面则继续随机点击直到回到探索界面或达到轮数上限。"""
+        collected = 0
+        for _ in range(max_round):
+            self.screenshot()
+            loc = self.find_map_item(self.I_TATAL_MAP_NIAO)
+            if loc is None:
+                break
+            self.device.click(x=loc[0], y=loc[1], control_name='MAP_NIAO')
+            collected += 1
+            for _ in range(max_round):
+                sleep(0.8)
+                self.screenshot()
+                self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
+                sleep(0.5)
+                self.screenshot()
+                if self.appear(self.I_VA_CLIMB_ENTRY) and not self.appear(self.I_GO_TO_NEXT_LAYER) \
+                        and not self.appear(self.I_BAOXIANG_REWARD) and not self.appear(self.I_NEXT_LAYER_GET_REWARD):
+                    break
+        logger.info(f'Map niao collected: {collected}')
         return collected
 
     def _goto_with_retry(self, dest, timeout=60, retries=1):

@@ -150,6 +150,8 @@ class ActivityShikigamiAssets:
 	I_TATAL_MAP_BAOXIANG = RuleImage(roi_front=(458,495,57,28), roi_back=(125,186,1106,411), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_tatal_map_baoxiang.png")
 	# 点击宝箱弹窗奖励
 	I_GET_BAOXIANG_TANGCHUANG = RuleImage(roi_front=(529,237,212,32), roi_back=(328,195,631,303), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_get_baoxiang_tangchuang.png")
+	# 地图待拾取渡鸦道具(和宝箱同层): 全地图识别后点击, 触发领取奖励随机点击, 回到探索界面则结束
+	I_TATAL_MAP_NIAO = RuleImage(roi_front=(640,200,100,120), roi_back=(125,186,1106,411), threshold=0.8, method="Template matching", file="./tasks/ActivityShikigami/fire/fire_tatal_map_niao.png")
 
 
 	# Ocr Rule Assets
