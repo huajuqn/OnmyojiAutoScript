@@ -10,15 +10,16 @@
 点击挑战(`I_VA_FIRE_BUTTON`) → 通用战斗循环；直到 `general_climb.ap_limit` 次数达标或门票数为 0 退出。
 本期只做 1 倍挑战，不操作五倍开关。
 
-点击探索条目后只会是准备界面或「是否前往下一层?」弹窗二者之一(`wait_battle_or_next_layer`)；
-弹窗时 `handle_next_layer_popup()` 点击确定(`I_NEXT_LAYER_COMFIRM`)，之后只会是二者之一：
-下一层奖励弹窗(`I_NEXT_LAYER_GET_REWARD`，用 `random_reward_click()` 随机周围区域点击关闭)，
-或「还有未领取宝箱」弹窗(`I_BAOXIANG_REWARD`)：点击取消(`I_BAOXIANG_QUXIAO`)回到地图，
-`collect_map_baoxiang()` 全地图识别宝箱(`I_TATAL_MAP_BAOXIANG`)逐个点击，
-「宝箱弹窗奖励」(`I_GET_BAOXIANG_TANGCHUANG`)同样随机周围点击关闭，
-直到地图上没有宝箱再重新点击探索条目进入下一层。
-每次战斗结束回到地图后也会先执行一次该全地图宝箱检测(`collect_map_baoxiang`)，
-下一层确认后的宝箱弹窗路径只是最终兜底。
+点击探索条目后只会是准备界面或弹窗二者之一(`wait_battle_or_next_layer` 识别
+'battle'/'popup'/'baoxiang')；`handle_visible_popup()` 按可见弹窗类型分发处理：
+「是否前往下一层?」弹窗点击确定(`I_NEXT_LAYER_COMFIRM`)后只会是下一层奖励弹窗
+(`I_NEXT_LAYER_GET_REWARD`，`random_reward_click()` 随机周围点击关闭)或
+「还有未领取宝箱」弹窗(`I_BAOXIANG_REWARD`)；宝箱弹窗(开局点击探索条目也可能
+直接弹出)点击取消(`I_BAOXIANG_QUXIAO`)回到地图，`collect_map_baoxiang()` 全地图
+识别宝箱(`I_TATAL_MAP_BAOXIANG`)逐个点击，「宝箱弹窗奖励」(`I_GET_BAOXIANG_TANGCHUANG`)
+同样随机周围点击关闭，直到地图上没有宝箱再重新识别条目进入下一层；
+弹窗处理失败或未关闭时放弃本轮点击。
+每次战斗结束回到地图后也会先执行一次该全地图宝箱检测(`collect_map_baoxiang`)。
 
 ### 资源约定
 

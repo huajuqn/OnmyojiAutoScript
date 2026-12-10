@@ -309,23 +309,24 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         for _ in range(retries + 1):
             if not self.wait_until_appear(self.I_VA_CLIMB_ENTRY, wait_time=10):
                 continue
-            # 下一层/奖励/宝箱弹窗仍在屏时禁止点击条目: 先等关闭, 超时放弃本轮。
+            # 弹窗不会自行关闭: 在屏时直接按类型处理(确定/取消/领宝箱),
+            # 处理完回到循环重新识别条目后再点击。
             if (self.appear(self.I_GO_TO_NEXT_LAYER) or self.appear(self.I_NEXT_LAYER_GET_REWARD)
-                    or self.appear(self.I_BAOXIANG_REWARD)) and not self.wait_popup_closed():
-                logger.warning('Next layer popup still visible, abort climb entry retry')
-                return False
+                    or self.appear(self.I_BAOXIANG_REWARD)):
+                if not self.handle_visible_popup():
+                    logger.warning('Popup handling failed, abort climb entry retry')
+                    return False
+                continue
             x, y, w, h = self.I_VA_CLIMB_ENTRY.roi_front
             points = [(x + w - 12, y + h // 2), (x + w // 2, y + h // 2)]
             for cx, cy in points:
                 self.device.click(x=int(cx), y=int(cy), control_name='ACTIVITY_VA_CLIMB_ENTRY')
-                # 点击探索条目后只会是战斗(准备)界面或"是否前往下一层?"弹窗
-                # 二者之一: 等先出现的那个再分支处理。
+                # 点击探索条目后只会是准备界面或弹窗(下一层/宝箱)二者之一:
+                # 等先出现的那个再分支处理。
                 outcome = self.wait_battle_or_next_layer(wait_time=3)
-                if outcome == 'popup':
+                if outcome in ('popup', 'baoxiang'):
                     # 处理失败或弹窗未关闭则放弃本轮, 不再进行任何地图点击。
-                    if not self.handle_next_layer_popup():
-                        return False
-                    if not self.wait_popup_closed():
+                    if not self.handle_visible_popup():
                         return False
                     break
                 if outcome == 'battle':
@@ -334,11 +335,12 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         return False
 
     def wait_battle_or_next_layer(self, wait_time: float = 3) -> str:
-        """点击探索条目后只会是战斗(准备)界面或"是否前往下一层?"弹窗二者之一:
-        等待先出现的那个并返回标识; 等待时间内两者都未识别到则返回 None,
-        由上层重试点击。
+        """点击探索条目后只会是战斗(准备)界面或弹窗(是否前往下一层/还有未领取
+        宝箱)二者之一: 等待先出现的那个并返回标识; 等待时间内都未识别到则
+        返回 None, 由上层重试点击。
 
-        :return: 'battle' 准备界面, 'popup' 下一层弹窗, None 未识别到。
+        :return: 'battle' 准备界面, 'popup' 下一层弹窗, 'baoxiang' 宝箱弹窗,
+            None 未识别到。
         """
         timer = Timer(wait_time).start()
         while not timer.reached():
@@ -347,36 +349,53 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 return 'battle'
             if self.appear(self.I_GO_TO_NEXT_LAYER):
                 return 'popup'
+            if self.appear(self.I_BAOXIANG_REWARD):
+                return 'baoxiang'
             sleep(0.5)
         return None
 
-    def handle_next_layer_popup(self) -> bool:
-        """处理"是否前往下一层?"弹窗(由 wait_battle_or_next_layer 识别):
-        点击确定后只会是下一层奖励弹窗或"还有未领取宝箱"弹窗二者之一;
-        后者点击取消回到地图领取宝箱。确定/取消点击失败或等待结果超时
-        时返回 False, 由调用方重新识别地图后重试。
+    def handle_visible_popup(self) -> bool:
+        """按当前可见弹窗类型分发处理:
+        - "是否前往下一层?"弹窗: 点击确定, 之后只会是下一层奖励弹窗或
+          "还有未领取宝箱"弹窗二者之一(宝箱时取消并领取地图宝箱);
+        - "还有未领取宝箱"弹窗(开局点击探索条目也可能直接弹出): 点击取消
+          回到地图领取宝箱;
+        - 下一层奖励弹窗: 随机周围区域点击关闭。
+        处理完成后等待弹窗关闭确认回到地图; 点击失败或等待超时返回 False。
 
-        :return: True 表示下一层流程已处理成功。
+        :return: True 表示已处理且弹窗已关闭。
         """
-        logger.info('Next layer popup detected, click confirm')
-        if not self.appear_then_click(self.I_NEXT_LAYER_COMFIRM, interval=1):
-            logger.warning('Next layer confirm button not detected, click failed')
-            return False
-        outcome = self.wait_next_layer_result(wait_time=5)
-        if outcome == 'baoxiang':
+        self.screenshot()
+        if self.appear(self.I_GO_TO_NEXT_LAYER):
+            logger.info('Next layer popup detected, click confirm')
+            if not self.appear_then_click(self.I_NEXT_LAYER_COMFIRM, interval=1):
+                logger.warning('Next layer confirm button not detected, click failed')
+                return False
+            outcome = self.wait_next_layer_result(wait_time=5)
+            if outcome == 'baoxiang':
+                logger.info('Baoxiang popup detected, click cancel and collect chests')
+                if not self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1):
+                    logger.warning('Baoxiang cancel button not detected, click failed')
+                    return False
+                self.collect_map_baoxiang()
+            elif outcome == 'reward':
+                logger.info('Next layer reward popup detected, random click to collect')
+                self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
+            else:
+                logger.warning('Next layer result popup not detected, popup handling failed')
+                return False
+        elif self.appear(self.I_BAOXIANG_REWARD):
             logger.info('Baoxiang popup detected, click cancel and collect chests')
             if not self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1):
                 logger.warning('Baoxiang cancel button not detected, click failed')
                 return False
             self.collect_map_baoxiang()
-        elif outcome == 'reward':
-            logger.info('Next layer reward popup detected, random click to collect')
+        elif self.appear(self.I_NEXT_LAYER_GET_REWARD):
+            logger.info('Next layer reward popup visible, random click to collect')
             self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
-        else:
-            logger.warning('Next layer result popup not detected, let caller retry')
-            return False
+        closed = self.wait_popup_closed()
         self.screenshot()
-        return True
+        return closed
 
     def wait_popup_closed(self, wait_time: float = 5) -> bool:
         """等待下一层弹窗/下一层奖励弹窗/宝箱弹窗消失, 确认已回到地图。"""
