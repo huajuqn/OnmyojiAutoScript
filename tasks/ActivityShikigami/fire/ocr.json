@@ -26,7 +26,7 @@
     "roiBack": "1043,177,92,20",
     "method": "Default",
     "threshold": 0,
-    "description": "磐长故地活动门票剩余数量",
+    "description": "活动通用门票剩余数量检测位置(准备界面右上角), 实测识别准确",
     "keyword": "",
     "mode": "DigitSmall"
   },
@@ -118,16 +118,6 @@
     "threshold": 0,
     "description": "PASS模式单次门票消耗：简单1张、困难5张，用于确认难度切换",
     "mode": "DigitSmall",
-    "keyword": ""
-  },
-  {
-    "itemName": "va_ticket",
-    "roiFront": "1178,18,45,30",
-    "roiBack": "1150,5,80,55",
-    "method": "Default",
-    "threshold": 0,
-    "description": "精英战斗准备界面右上角爬塔门票剩余数量(例如49)，用于判断门票是否为0",
-    "mode": "Digit",
     "keyword": ""
   }
 ]

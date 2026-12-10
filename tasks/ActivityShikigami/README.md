@@ -6,7 +6,7 @@
 `page.py` 中 `page_va_hub` / `page_va_map` / `page_va_prep` 定义页面图；`run()` 只启用 `pass`，其余模式(ap/ap100/boss)跳过。
 
 流程(`_run_pass`)：庭院进入一直到阵容界面，按配置只切换一次御魂(`switch_soul(I_VA_SHISHENLU, I_VA_FIRE_BUTTON)`) →
-每轮检查门票数量(`O_VA_TICKET`，准备界面右上角)、阵容锁定(`_lock_team_va`，未锁定自动锁定) →
+每轮检查门票数量(`O_REMAIN_PASS`，活动通用检测位置，准备界面右上角)、阵容锁定(`_lock_team_va`，未锁定自动锁定) →
 点击挑战(`I_VA_FIRE_BUTTON`) → 通用战斗循环；直到 `general_climb.ap_limit` 次数达标或门票数为 0 退出。
 本期只做 1 倍挑战，不操作五倍开关。
 

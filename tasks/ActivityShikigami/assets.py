@@ -157,7 +157,7 @@ class ActivityShikigamiAssets:
 	O_FIRE = RuleOcr(roi=(1128,589,96,50), area=(1117,570,117,100), mode="Single", method="Default", keyword="", name="fire")
 	# 游戏体力检测体力的数量检测，低于6无法战斗
 	O_REMAIN_AP = RuleOcr(roi=(1122,23,90,33), area=(1106,8,134,57), mode="Quantity", method="Default", keyword="", name="remain_ap")
-	# 磐长故地活动门票剩余数量
+	# 活动通用门票剩余数量检测位置(准备界面右上角), 实测识别准确
 	O_REMAIN_PASS = RuleOcr(roi=(1148,18,77,27), area=(1043,177,92,20), mode="DigitSmall", method="Default", keyword="", name="remain_pass")
 	# 还有多少次购买体力的机会
 	O_REMAIN_BUY = RuleOcr(roi=(808,531,39,42), area=(808,531,39,42), mode="DigitCounter", method="Default", keyword="", name="remain_buy")
@@ -177,7 +177,5 @@ class ActivityShikigamiAssets:
 	O_REMAIN_AP_PASS = RuleOcr(roi=(554,19,100,28), area=(0,0,100,100), mode="DigitSmall", method="Default", keyword="", name="remain_ap_pass")
 	# PASS模式单次门票消耗：简单1张、困难5张，用于确认难度切换
 	O_CHALLENGE_COST = RuleOcr(roi=(1170,637,45,35), area=(1170,637,45,35), mode="DigitSmall", method="Default", keyword="", name="challenge_cost")
-	# 精英战斗准备界面右上角爬塔门票剩余数量(例如49)，用于判断门票是否为0
-	O_VA_TICKET = RuleOcr(roi=(1178,18,45,30), area=(1150,5,80,55), mode="Digit", method="Default", keyword="", name="va_ticket")
 
 

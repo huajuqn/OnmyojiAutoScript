@@ -827,12 +827,13 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         self.screenshot()
         remain_times = 0
         if self.climb_type == 'pass':
-            # 版本活动(牌中幻境)直接读准备界面右上角的门票剩余数量。
-            remain_times = self.O_VA_TICKET.ocr_digit(self.device.image) or 0
+            # 门票检测用活动通用位置 O_REMAIN_PASS(准备界面右上角宽窗口)。
+            # 旧 va_ticket 窄裁剪曾把 2 误判为 0 导致提前结束, 已弃用。
+            remain_times = self.O_REMAIN_PASS.ocr_digit(self.device.image) or 0
             logger.info(f'牌中幻境剩余门票: {remain_times}')
         if self.climb_type == 'ap':
-            # 版本活动(牌中幻境)直接读准备界面右上角的门票剩余数量。
-            remain_times = self.O_VA_TICKET.ocr_digit(self.device.image) or 0
+            # 同上: 活动通用门票检测位置。
+            remain_times = self.O_REMAIN_PASS.ocr_digit(self.device.image) or 0
             logger.info(f'牌中幻境剩余门票: {remain_times}')
         if self.climb_type == 'boss':
             _, remain_times, _ = self.O_REMAIN_BOSS.ocr_digit_counter(self.device.image)
