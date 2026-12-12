@@ -306,11 +306,13 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
     def enter_climb_prep_from_map(self, retries=2):
         """地图界面点击探索条目进入准备界面。
         条目行位置在不同会话间会上下漂移, 且页面链接的随机点击点可能落在行内
-        无效区域, 因此先整行匹配, 再按匹配框派生固定点击点(行尾箭头→行中心)。"""
-        for _ in range(retries + 1):
+        无效区域, 因此先整行匹配, 再按匹配框派生固定点击点(行尾箭头→行中心)。
+        有未领取道具时点击条目会弹宝箱提示, 取消后立刻拾取宝箱+渡鸦再重试;
+        全程有限重试, 不做自我递归, 避免与取消按钮无限互点。"""
+        for attempt in range(retries + 1):
             if not self.wait_until_appear(self.I_VA_CLIMB_ENTRY, wait_time=10):
                 continue
-            # 弹窗不会自行关闭: 在屏时直接按类型处理(确定/取消/领宝箱),
+            # 弹窗不会自行关闭: 在屏时直接按类型处理(确定/取消/领道具),
             # 处理完回到循环重新识别条目后再点击。
             if (self.appear(self.I_GO_TO_NEXT_LAYER) or self.appear(self.I_NEXT_LAYER_GET_REWARD)
                     or self.appear(self.I_BAOXIANG_REWARD)):
@@ -326,19 +328,19 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 # 等先出现的那个再分支处理。
                 outcome = self.wait_battle_or_next_layer(wait_time=3)
                 if outcome in ('popup', 'baoxiang'):
-                    # 处理失败或弹窗未关闭则放弃本轮, 不再进行任何地图点击。
+                    # 处理弹窗并拾取地图道具后, 跳出点位循环重新识别条目,
+                    # 不再点同一条目的第二个缓存坐标。
                     if not self.handle_visible_popup():
                         return False
                     break
                 if outcome == 'battle':
                     return True
             logger.warning('点击探索条目未进入准备界面, 重试')
-        # 兜底: 重试都失败时先做一次全地图道具拾取(宝箱+渡鸦), 再重新尝试进准备
-        # 界面(进入下一层/下一局逻辑)。覆盖鸟在屏时点击探索条目只弹宝箱弹窗、
-        # 不进战斗的场景, 避免直接 GameStuckError。
+        # 兜底: 有限重试都失败时最后做一次全地图道具拾取(宝箱+渡鸦)并直接返回,
+        # 由上层主循环决定是否继续, 禁止递归调用自身造成死循环。
         self.collect_map_baoxiang()
         self.collect_map_niao()
-        return self.enter_climb_prep_from_map(retries=0)
+        return False
 
     def wait_battle_or_next_layer(self, wait_time: float = 3) -> str:
         """点击探索条目后只会是战斗(准备)界面或弹窗(是否前往下一层/还有未领取
@@ -363,9 +365,9 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
     def handle_visible_popup(self) -> bool:
         """按当前可见弹窗类型分发处理:
         - "是否前往下一层?"弹窗: 点击确定, 之后只会是下一层奖励弹窗或
-          "还有未领取宝箱"弹窗二者之一(宝箱时取消并领取地图宝箱);
+          "还有未领取宝箱"弹窗二者之一(宝箱时取消并领取地图宝箱+渡鸦);
         - "还有未领取宝箱"弹窗(开局点击探索条目也可能直接弹出): 点击取消
-          回到地图领取宝箱;
+          回到地图领取宝箱+渡鸦;
         - 下一层奖励弹窗: 随机周围区域点击关闭。
         处理完成后等待弹窗关闭确认回到地图; 点击失败或等待超时返回 False。
 
@@ -384,6 +386,7 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                     logger.warning('Baoxiang cancel button not detected, click failed')
                     return False
                 self.collect_map_baoxiang()
+                self.collect_map_niao()
             elif outcome == 'reward':
                 logger.info('Next layer reward popup detected, random click to collect')
                 self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
@@ -391,11 +394,12 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
                 logger.warning('Next layer result popup not detected, popup handling failed')
                 return False
         elif self.appear(self.I_BAOXIANG_REWARD):
-            logger.info('Baoxiang popup detected, click cancel and collect chests')
+            logger.info('Baoxiang popup detected, click cancel and collect chests/niao')
             if not self.appear_then_click(self.I_BAOXIANG_QUXIAO, interval=1):
                 logger.warning('Baoxiang cancel button not detected, click failed')
                 return False
             self.collect_map_baoxiang()
+            self.collect_map_niao()
         elif self.appear(self.I_NEXT_LAYER_GET_REWARD):
             logger.info('Next layer reward popup visible, random click to collect')
             self.random_reward_click(exclude_click=[self.C_RANDOM_TOP, self.C_RANDOM_LEFT])
@@ -462,16 +466,64 @@ class ScriptTask(StateMachine, GameUi, BaseActivity, SwitchSoul, ActivityShikiga
         logger.info(f'Map baoxiang collected: {collected}')
         return collected
 
+    def find_map_niao(self):
+        """在整块地图区域识别待拾取渡鸦: 用鸟头/金眼/胸爪轮廓掩码做 RGB 零均值
+        归一化互相关, 掩码外背景(格子/雾气/弹窗变暗)不参与计算, 避开翅膀扇动。
+        返回鸟身点击坐标; 未识别到返回 None。"""
+        rule = self.I_TATAL_MAP_NIAO
+        bx, by, bw, bh = rule.roi_back
+        mat = rule.image
+        th, tw = mat.shape[:2]
+        # 相对模板 (67x70) 的鸟身多边形: 喙尖->头顶->背->下翼/尾->胸腹->爪->胸->喙下
+        poly = np.array([(33, 11), (36, 6), (42, 2), (50, 4), (55, 8), (60, 18),
+                         (tw - 1, 26), (tw - 1, 35), (59, 35), (56, 39), (55, 54),
+                         (51, 54), (49, 40), (44, 32), (39, 24), (35, 16), (33, 13)],
+                        dtype=np.int32)
+        mask = cv2.fillPoly(np.zeros((th, tw), dtype=np.uint8), [poly], 255)
+        mask = cv2.erode(mask, np.ones((2, 2), dtype=np.uint8))
+        m = (mask > 0).astype(np.float32)
+        n = float(m.sum())
+
+        def ncc_1ch(img_c, tpl_c):
+            im = img_c.astype(np.float32) - 128.0
+            tp = tpl_c.astype(np.float32)
+            sum_i = cv2.matchTemplate(im, m, cv2.TM_CCORR)
+            sum_i2 = cv2.matchTemplate(im * im, m, cv2.TM_CCORR)
+            sum_it = cv2.matchTemplate(im, tp * m, cv2.TM_CCORR)
+            sum_t = float((tp * m).sum())
+            sum_t2 = float((tp * tp * m).sum())
+            mean_i = sum_i / n
+            mean_t = sum_t / n
+            cov = sum_it - n * mean_i * mean_t
+            var_i = sum_i2 - n * mean_i * mean_i
+            var_t = max(sum_t2 - n * mean_t * mean_t, 1e-6)
+            var_i = np.where(var_i < 2.0, 0.0, var_i)
+            return np.where(var_i > 0, cov / np.sqrt(np.maximum(var_i, 1e-6) * var_t), 0.0)
+
+        for _ in range(2):
+            self.screenshot()
+            source = self.device.image[by:by + bh, bx:bx + bw]
+            if source.shape[0] < th or source.shape[1] < tw:
+                return None
+            res = sum(ncc_1ch(source[:, :, c], mat[:, :, c]) for c in range(3)) / 3.0
+            _, max_val, _, max_loc = cv2.minMaxLoc(res)
+            if max_val >= rule.threshold:
+                logger.info(f'Map niao matched: score={max_val:.3f} at '
+                            f'({bx + max_loc[0]}, {by + max_loc[1]})')
+                return bx + max_loc[0] + tw // 2, by + max_loc[1] + th // 2
+            sleep(0.5)
+        return None
+
     def collect_map_niao(self, max_round: int = 8) -> int:
         """全地图识别待拾取渡鸦道具并逐个点击。点击后触发领取奖励的随机点击:
         随机点击后检查是否回到探索(地图)界面, 回到则本次拾取结束; 若仍停留在
         奖励/弹窗等界面则继续随机点击直到回到探索界面或达到轮数上限。"""
         collected = 0
         for _ in range(max_round):
-            self.screenshot()
-            loc = self.find_map_item(self.I_TATAL_MAP_NIAO)
+            loc = self.find_map_niao()
             if loc is None:
                 break
+            logger.info(f'Click map niao at {loc}')
             self.device.click(x=loc[0], y=loc[1], control_name='MAP_NIAO')
             collected += 1
             for _ in range(max_round):

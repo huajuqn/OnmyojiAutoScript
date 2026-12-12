@@ -245,10 +245,10 @@
   {
     "itemName": "tatal_map_niao",
     "imageName": "fire_tatal_map_niao.png",
-    "roiFront": "640,200,100,120",
+    "roiFront": "655,238,67,70",
     "roiBack": "125,186,1106,411",
     "method": "Template matching",
-    "threshold": 0.8,
-    "description": "地图待拾取渡鸦道具(和宝箱同层): 全地图识别后点击, 触发领取奖励随机点击, 回到探索界面则结束"
+    "threshold": 0.85,
+    "description": "地图待拾取渡鸦道具(和宝箱同层): 鸟头金眼胸爪紧裁剪+RGB掩码NCC匹配, 排除背景与翅膀动画; 点击后随机点击领奖, 回到探索界面结束"
   }
 ]
